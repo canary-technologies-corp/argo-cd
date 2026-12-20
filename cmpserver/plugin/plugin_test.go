@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -530,6 +531,21 @@ func TestEnviron(t *testing.T) {
 			{Name: "name3", Value: ""},
 		})
 		assert.Equal(t, []string{"name1=value1", "name2=value2", "name3="}, env)
+	})
+}
+
+func TestEnvironOmit(t *testing.T) {
+	entries := []*apiclient.EnvEntry{
+		{Name: "KUBE_VERSION", Value: "1.31"},
+		{Name: "KUBE_API_VERSIONS", Value: strings.Repeat("a/v1/Kind,", 20000)},
+		{Name: "ARGOCD_APP_NAME", Value: "app"},
+	}
+	t.Run("unset keeps everything", func(t *testing.T) {
+		assert.Len(t, environ(entries), 3)
+	})
+	t.Run("listed names are dropped", func(t *testing.T) {
+		t.Setenv(omitEnvVar, " KUBE_API_VERSIONS , ,UNRELATED")
+		assert.Equal(t, []string{"KUBE_VERSION=1.31", "ARGOCD_APP_NAME=app"}, environ(entries))
 	})
 }
 

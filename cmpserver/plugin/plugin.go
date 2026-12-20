@@ -164,11 +164,23 @@ func newCmdError(args string, cause error, stderr string) *CmdError {
 	return &CmdError{Args: args, Stderr: stderr, Cause: cause}
 }
 
+// omitEnvVar names a comma-separated list of variables the sidecar must not pass to plugin commands. Linux rejects
+// an exec whose environment holds any single string over 128 KiB (MAX_ARG_STRLEN) with E2BIG, and the repo-server
+// sends KUBE_API_VERSIONS (every group/version/kind on the cluster) to every plugin call, so on a cluster with many
+// CRDs it can alone make every plugin command fail. A plugin that never reads a variable can omit it here.
+const omitEnvVar = "ARGOCD_CMP_OMIT_ENV"
+
 // Environ returns a list of environment variables in name=value format from a list of variables
 func environ(envVars []*apiclient.EnvEntry) []string {
+	omit := map[string]bool{}
+	for _, name := range strings.Split(os.Getenv(omitEnvVar), ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			omit[name] = true
+		}
+	}
 	var environ []string
 	for _, item := range envVars {
-		if item != nil && item.Name != "" {
+		if item != nil && item.Name != "" && !omit[item.Name] {
 			environ = append(environ, fmt.Sprintf("%s=%s", item.Name, item.Value))
 		}
 	}
